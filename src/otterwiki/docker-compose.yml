@@ -1,0 +1,163 @@
+version: "3.8"
+
+services:
+  __APP_ID__:
+    # Official OtterWiki image
+    # (redimp/otterwiki on
+    # Docker Hub, the project's
+    # own image), version-pinned
+    # to the 2.28.0 tag for
+    # amd64 and arm64 (verified
+    # from the Docker Hub and
+    # registry APIs), not
+    # latest. The image is
+    # bundled unmodified.
+    # OtterWiki is MIT licensed,
+    # bundled dependencies under
+    # their own licences, and
+    # the OtterWiki name is a
+    # trademark of its owner
+    # (see the .lang, disclosed
+    # in all 26 languages). It
+    # is a minimal Markdown wiki
+    # backed by a git repository
+    # in one container on this
+    # one port, with a built-in
+    # SQLite database; no
+    # external database is used.
+    image: redimp/otterwiki:2.28.0
+    container_name: __APP_ID__
+    restart: unless-stopped
+    # /app-data is the TOS app
+    # data folder and the
+    # image's own data volume:
+    # the wiki git repository,
+    # the SQLite database, the
+    # settings file
+    # (settings.cfg, including
+    # the secret key) and
+    # attachments live there and
+    # survive recreation.
+    # Privacy: anyone who can
+    # read the app data folder
+    # can read them; protect and
+    # back it up. Deleting the
+    # app data folder deletes
+    # them (disclosed in all
+    # 26 languages).
+    volumes:
+      - /Volume1/DockerAppData/__APP_ID__/data:/app-data
+    # Web interface only (8080
+    # inside the container,
+    # where the image's nginx
+    # also listens) at
+    # http://<NAS>:18395/. On
+    # first start register the
+    # first account with your
+    # own password immediately:
+    # it becomes the admin
+    # account. There is no fixed
+    # or packaged password, and
+    # until the first account
+    # exists anyone who can
+    # reach the page can
+    # register it. Afterwards
+    # disable registration in
+    # the settings if no more
+    # accounts are wanted. In
+    # this package reading,
+    # writing and attachments
+    # require an account (the
+    # wrapper below seeds that
+    # into a fresh settings
+    # file; the upstream
+    # default is anonymous).
+    # The HTTP is unencrypted,
+    # so use it only on a
+    # trusted LAN and never
+    # expose it to the internet
+    # (see the .lang, disclosed
+    # in all 26 languages). Only
+    # this one host port is
+    # published; the image port
+    # 80 stays unpublished.
+    ports:
+      - "18395:8080"
+    environment:
+      - TZ=${TZ:-Asia/Shanghai}
+    user: "0:0"
+    # Root is explicit, because
+    # the official image
+    # declares no user and its
+    # entrypoint must start as
+    # root (it adjusts the
+    # www-data uid/gid, chowns
+    # /app-data and starts
+    # supervisord/nginx); the
+    # wiki itself runs as uid
+    # 33 (www-data). This root
+    # exemption is disclosed in
+    # the .lang in all 26
+    # languages.
+    # Third-party API
+    # disclosure: no external
+    # service is contacted by
+    # default; mail, git remote
+    # push/pull and plugins
+    # contact only the services
+    # the admin configures.
+    # This is disclosed in the
+    # .lang in all 26 languages.
+    # Wrapper: on first start
+    # only (no settings.cfg
+    # yet), seed the settings
+    # file the image entrypoint
+    # would generate, with a
+    # random SECRET_KEY and
+    # reading, writing and
+    # attachments restricted to
+    # registered accounts
+    # instead of the upstream
+    # anonymous default; an
+    # existing settings.cfg is
+    # never overwritten. Then
+    # exec the image's own
+    # entrypoint with the
+    # image's own command.
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        set -e
+        mkdir -p /app-data
+        if [ ! -f /app-data/settings.cfg ]; then
+          key=$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')
+          {
+            echo "DEBUG = False"
+            echo "REPOSITORY = '/app-data/repository'"
+            echo "SECRET_KEY = '$key'"
+            echo "SQLALCHEMY_DATABASE_URI = 'sqlite:////app-data/db.sqlite'"
+            echo "READ_ACCESS = 'REGISTERED'"
+            echo "WRITE_ACCESS = 'REGISTERED'"
+            echo "ATTACHMENT_ACCESS = 'REGISTERED'"
+          } > /app-data/settings.cfg
+          chmod 600 /app-data/settings.cfg
+        fi
+        exec /entrypoint.sh /usr/bin/supervisord -c /etc/supervisor/supervisord.conf
+    healthcheck:
+      # HTTP probe of the image's
+      # own health endpoint with
+      # the image's own curl (the
+      # same probe as the
+      # upstream image
+      # healthcheck).
+      test: ["CMD", "curl", "--noproxy", "*", "-A", "docker-healthcheck", "-fsS", "http://127.0.0.1:8080/-/healthz"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+
+x-app-meta:
+  web:
+    port: 18395
+    protocol: http
