@@ -1,9 +1,10 @@
 # otterwiki for TOS 7 (TerraMaster App Center package)
 
-A TOS 7 Docker application package for otterwiki 2.28.0,
+A TOS 7 Docker application package for otterwiki 2.28.0-1,
 packaged unmodified from the official upstream Docker image.
 Official site: https://github.com/redimp/otterwiki
 Help / documentation: https://otterwiki.com/Installation
+Source repository: https://github.com/fe2131-art/tos-otterwiki
 Publisher: fe2131-art
 
 ## Package contents
@@ -18,7 +19,7 @@ licence text (`upstream-LICENSE.txt`).
 
 ## Privacy policy
 
-Privacy policy: this package stores all application data only in its TOS data folder on this NAS. The packager collects no personal data, and no data is shared with third parties except as stated in the third-party API disclosure below. Data is retained until the user deletes it in the application or uninstalls with data deletion; users can access, correct and delete their data through the application and the NAS file manager, which is also the deletion channel. Security measures: keep the NAS and this application updated and use it on a trusted network as described above. Licence: packaged unmodified from the official upstream Docker image under the MIT licence; the full licence text is in the public source repository (upstream-LICENSE.txt) and all trademarks belong to their owners. Third-party API disclosure: no external service is contacted by default; the wiki repository, database, settings and attachments stay on this NAS. Mail, git remote push/pull and plugins contact only the services the admin configures. Root-start exemption: the official redimp/otterwiki image declares no user and its entrypoint must start as root to adjust the www-data uid/gid, chown /app-data and start supervisord/nginx; the wiki itself runs as uid 33 (www-data)
+Privacy policy: this package stores all application data only in its TOS data folder on this NAS. The packager collects no personal data. Retention period: data is retained only until the user deletes it in the application or uninstalls with data deletion; nothing is retained by the packager. User rights: users can access, correct and delete all of their data at any time through the application and the NAS file manager. Deletion channel: delete the data in the application, remove the app data folder in the NAS file manager, or uninstall with data deletion. Third-party sharing: no data is shared with third parties except as stated in the third-party API disclosure below, and the data actually sent at runtime is limited to what that disclosure states. Security measures: keep the NAS and this application updated, protect the NAS account with a strong password, and use the application on a trusted network as described above. Privacy policy URL: https://github.com/fe2131-art/tos-otterwiki#privacy-policy Licence: packaged unmodified from the official upstream Docker image under the MIT licence; the full licence text and attribution are in the public source repository https://github.com/fe2131-art/tos-otterwiki (upstream-LICENSE.txt) and all trademarks belong to their owners. Third-party API disclosure: by default the app contacts no external service; the wiki repository, database, settings and attachments stay on this NAS. Mail, git remote push/pull and plugins contact only the services the admin configures. Exception: a page author can embed external content (for example a YouTube video or an external image), and then a reader's browser contacts that host; installing a plugin may contact PyPI for its dependencies.
 
 ## Licence
 
@@ -29,4 +30,4 @@ trademarks belong to their owners.
 
 ## Third-party API disclosure
 
-Third-party API disclosure: no external service is contacted by default; the wiki repository, database, settings and attachments stay on this NAS. Mail, git remote push/pull and plugins contact only the services the admin configures.
+Third-party API disclosure: by default the app contacts no external service; the wiki repository, database, settings and attachments stay on this NAS. Mail, git remote push/pull and plugins contact only the services the admin configures. Exception: a page author can embed external content (for example a YouTube video or an external image), and then a reader's browser contacts that host; installing a plugin may contact PyPI for its dependencies.
