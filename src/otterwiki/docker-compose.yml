@@ -85,29 +85,35 @@ services:
       - "18395:8080"
     environment:
       - TZ=${TZ:-Asia/Shanghai}
-    user: "0:0"
-    # Root is explicit, because
-    # the official image
-    # declares no user and its
-    # entrypoint must start as
-    # root (it adjusts the
-    # www-data uid/gid, chowns
-    # /app-data and starts
-    # supervisord/nginx); the
-    # wiki itself runs as uid
-    # 33 (www-data). This root
-    # exemption is disclosed in
-    # the .lang in all 26
-    # languages.
+    # V1 remediation 2026-12-15 (campaign batch B4): runs as
+    # uid 33 (www-data), the uid the wiki itself already ran
+    # as. The TOS installer chowns the app data folder
+    # (/app-data) to this UID. The image entrypoint is
+    # bypassed (see the wrapper below): it writes to
+    # /etc/nginx and its supervisord.conf runs as root, both
+    # of which fail as uid 33; its chown step is a no-op on a
+    # fresh install (it only fails if root-owned files from
+    # the old root-run version remain).
+    user: "33:33"
     # Third-party API
-    # disclosure: no external
-    # service is contacted by
-    # default; mail, git remote
-    # push/pull and plugins
-    # contact only the services
-    # the admin configures.
-    # This is disclosed in the
-    # .lang in all 26 languages.
+    # disclosure: by default
+    # the app contacts no
+    # external service; mail,
+    # git remote push/pull and
+    # plugins contact only the
+    # services the admin
+    # configures. Exception: a
+    # page author can embed
+    # external content (for
+    # example a YouTube video
+    # or an external image),
+    # and then a reader's
+    # browser contacts that
+    # host; installing a plugin
+    # may contact PyPI for its
+    # dependencies. This is
+    # disclosed in the .lang
+    # in all 26 languages.
     # Wrapper: on first start
     # only (no settings.cfg
     # yet), seed the settings
@@ -121,15 +127,22 @@ services:
     # anonymous default; an
     # existing settings.cfg is
     # never overwritten. Then
-    # exec the image's own
-    # entrypoint with the
-    # image's own command.
+    # bypass the image's own
+    # entrypoint: generate
+    # supervisord.conf and
+    # nginx.conf under
+    # /app-data (pid, logs and
+    # all nginx temp paths
+    # there, listen 8080 only)
+    # and exec supervisord
+    # directly with them.
     entrypoint:
       - /bin/sh
       - -c
       - |
         set -e
-        mkdir -p /app-data
+        export HOME=/app-data
+        mkdir -p /app-data /app-data/nginx-tmp/body /app-data/nginx-tmp/proxy /app-data/nginx-tmp/fastcgi /app-data/nginx-tmp/uwsgi /app-data/nginx-tmp/scgi
         if [ ! -f /app-data/settings.cfg ]; then
           key=$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')
           {
@@ -143,7 +156,78 @@ services:
           } > /app-data/settings.cfg
           chmod 600 /app-data/settings.cfg
         fi
-        exec /entrypoint.sh /usr/bin/supervisord -c /etc/supervisor/supervisord.conf
+        if [ ! -d /app-data/repository ]; then
+          mkdir -p /app-data/repository
+        fi
+        if [ ! -d /app-data/repository/.git ]; then
+          git init -b main /app-data/repository
+        fi
+        cat > /app-data/supervisord.conf <<'EOF'
+        [supervisord]
+        nodaemon=true
+        logfile=/app-data/supervisord.log
+        pidfile=/app-data/supervisord.pid
+        [program:uwsgi]
+        command=/usr/bin/uwsgi_python3 --ini /app/uwsgi.ini --venv /opt/venv
+        stdout_logfile=/dev/stdout
+        stdout_logfile_maxbytes=0
+        stderr_logfile=/dev/stderr
+        stderr_logfile_maxbytes=0
+        startsecs=1
+        autorestart=false
+        startretries=3
+        [program:nginx]
+        command=/usr/sbin/nginx -c /app-data/nginx.conf -g 'daemon off;'
+        stdout_logfile=/dev/stdout
+        stdout_logfile_maxbytes=0
+        stderr_logfile=/dev/stderr
+        stderr_logfile_maxbytes=0
+        stopsignal=TERM
+        startsecs=1
+        autorestart=false
+        [eventlistener:quit_on_failure]
+        events=PROCESS_STATE_STOPPED,PROCESS_STATE_EXITED,PROCESS_STATE_FATAL
+        command=/etc/supervisor/stop-supervisor.sh
+        EOF
+        cat > /app-data/nginx.conf <<'EOF'
+        user www-data;
+        worker_processes 1;
+        pid /app-data/nginx.pid;
+        error_log /dev/stderr warn;
+        events {
+            worker_connections 768;
+        }
+        http {
+            include /etc/nginx/mime.types;
+            default_type application/octet-stream;
+            sendfile on;
+            tcp_nopush on;
+            access_log /dev/stdout;
+            client_body_temp_path /app-data/nginx-tmp/body;
+            proxy_temp_path /app-data/nginx-tmp/proxy;
+            fastcgi_temp_path /app-data/nginx-tmp/fastcgi;
+            uwsgi_temp_path /app-data/nginx-tmp/uwsgi;
+            scgi_temp_path /app-data/nginx-tmp/scgi;
+            server {
+                listen 8080;
+                client_max_body_size 0;
+                location / {
+                    try_files $uri @app;
+                }
+                location @app {
+                    include /etc/nginx/uwsgi_params;
+                    uwsgi_pass unix:///tmp/uwsgi.sock;
+                    proxy_read_timeout 120s;
+                    proxy_send_timeout 120s;
+                }
+                location /static {
+                    alias /app/otterwiki/static;
+                }
+            }
+        }
+        EOF
+        nginx -c /app-data/nginx.conf -t
+        exec /usr/bin/supervisord -c /app-data/supervisord.conf
     healthcheck:
       # HTTP probe of the image's
       # own health endpoint with
