@@ -148,7 +148,7 @@ services:
           {
             echo "DEBUG = False"
             echo "REPOSITORY = '/app-data/repository'"
-            echo "SECRET_KEY = '$key'"
+            echo "SECRET_KEY = '$$key'"
             echo "SQLALCHEMY_DATABASE_URI = 'sqlite:////app-data/db.sqlite'"
             echo "READ_ACCESS = 'REGISTERED'"
             echo "WRITE_ACCESS = 'REGISTERED'"
@@ -212,7 +212,7 @@ services:
                 listen 8080;
                 client_max_body_size 0;
                 location / {
-                    try_files $uri @app;
+                    try_files $$uri @app;
                 }
                 location @app {
                     include /etc/nginx/uwsgi_params;
